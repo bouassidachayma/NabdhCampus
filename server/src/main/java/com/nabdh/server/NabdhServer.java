@@ -1,33 +1,40 @@
 package com.nabdh.server;
 
 import com.nabdh.common.JmsConstants;
+import com.nabdh.common.model.DeviceStatus;
 import com.nabdh.common.rmi.IIncidentService;
 import com.nabdh.server.catalog.CampusCatalog;
 import com.nabdh.server.catalog.CampusClock;
+import com.nabdh.server.heartbeat.HeartbeatMonitor;
 import com.nabdh.server.incident.IncidentEventBus;
 import com.nabdh.server.incident.IncidentManager;
 import com.nabdh.server.jms.EmbeddedBroker;
 import com.nabdh.server.jms.JmsEventPublisher;
+import com.nabdh.server.operator.OperatorServer;
 import com.nabdh.server.rmi.CallbackRegistry;
 import com.nabdh.server.rmi.IncidentServiceImpl;
 
 import javax.naming.Context;
 import javax.naming.InitialContext;
+import javax.net.ServerSocketFactory;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.rmi.server.UnicastRemoteObject;
 import java.time.Clock;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /**
- * Entry point of the Nabdh Campus server.
+ * Entry point of the Nabdh Campus server. Starts, in this order:
  *
- * 1. starts the embedded JMS broker (ActiveMQ) and the JMS publisher,
- * 2. starts the RMI registry and creates the business objects,
- * 3. binds the remote service through JNDI (jndi.properties) instead of using Naming directly.
+ * 1. the embedded JMS broker (ActiveMQ) and the JMS publisher,
+ * 2. the business objects, the UDP heartbeat monitor and the TCP operator room,
+ * 3. the RMI registry, with the remote service bound through JNDI (jndi.properties).
  *
  * Options: -Dnabdh.registryPort=1099  -Dnabdh.objectPort=0  -Dnabdh.jmsPort=61616  -Dnabdh.jms=false
- *          -Dnabdh.demoTime="MONDAY 09:30"
+ *          -Dnabdh.operatorPort=5000  -Dnabdh.udpPort=9876  -Dnabdh.demoTime="MONDAY 09:30"
  *          -Djava.rmi.server.hostname=<server IP>  (needed when clients are on other machines)
  */
 public final class NabdhServer {
@@ -41,6 +48,8 @@ public final class NabdhServer {
         int registryPort = Integer.getInteger("nabdh.registryPort", 1099);
         int objectPort = Integer.getInteger("nabdh.objectPort", 0);
         int jmsPort = Integer.getInteger("nabdh.jmsPort", JmsConstants.DEFAULT_BROKER_PORT);
+        int operatorPort = Integer.getInteger("nabdh.operatorPort", 5000);
+        int udpPort = Integer.getInteger("nabdh.udpPort", 9876);
         boolean jmsEnabled = Boolean.parseBoolean(System.getProperty("nabdh.jms", "true"));
 
         Clock clock = CampusClock.create();
@@ -59,17 +68,40 @@ public final class NabdhServer {
                 log.info("JMS broker started on tcp://0.0.0.0:" + jmsPort);
             } catch (Exception | LinkageError e) {
                 log.severe("JMS broker could not start (port " + jmsPort + " already in use?): " + e.getMessage()
-                        + " - continuing with RMI only");
+                        + " - continuing without JMS");
                 broker = null;
                 publisher = null;
             }
         }
 
-        // --- RMI + JNDI
+        // --- business logic, RMI callbacks
         CallbackRegistry callbacks = new CallbackRegistry();
         bus.subscribe(callbacks);
         IncidentManager manager = new IncidentManager(catalog, clock, bus);
-        final IncidentServiceImpl service = new IncidentServiceImpl(manager, callbacks, objectPort);
+
+        // --- UDP heartbeats
+        HeartbeatMonitor monitor = new HeartbeatMonitor(manager, catalog, clock, udpPort);
+        Supplier<List<DeviceStatus>> devices = Collections::emptyList;
+        try {
+            monitor.start();
+            devices = monitor::snapshot;
+        } catch (Exception e) {
+            log.severe("UDP monitor could not start on port " + udpPort + ": " + e.getMessage());
+            monitor = null;
+        }
+
+        // --- TCP operator room
+        OperatorServer operators = new OperatorServer(operatorPort, manager, devices, ServerSocketFactory.getDefault());
+        try {
+            operators.start();
+            bus.subscribe(operators);
+        } catch (Exception e) {
+            log.severe("Operator room could not start on port " + operatorPort + ": " + e.getMessage());
+            operators = null;
+        }
+
+        // --- RMI + JNDI
+        final IncidentServiceImpl service = new IncidentServiceImpl(manager, callbacks, devices, objectPort);
 
         // Keep a strong reference: a garbage-collected registry would silently disappear.
         final Registry registry = LocateRegistry.createRegistry(registryPort);
@@ -79,6 +111,8 @@ public final class NabdhServer {
 
         final EmbeddedBroker brokerRef = broker;
         final JmsEventPublisher publisherRef = publisher;
+        final HeartbeatMonitor monitorRef = monitor;
+        final OperatorServer operatorsRef = operators;
         Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
             @Override
             public void run() {
@@ -87,6 +121,12 @@ public final class NabdhServer {
                     jndi.close();
                     UnicastRemoteObject.unexportObject(service, true);
                     UnicastRemoteObject.unexportObject(registry, true);
+                    if (operatorsRef != null) {
+                        operatorsRef.close();
+                    }
+                    if (monitorRef != null) {
+                        monitorRef.close();
+                    }
                     if (publisherRef != null) {
                         publisherRef.close();
                     }
