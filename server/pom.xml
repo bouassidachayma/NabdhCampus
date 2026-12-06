@@ -9,13 +9,31 @@
         <version>1.0.0</version>
     </parent>
     <artifactId>server</artifactId>
-    <name>Nabdh Campus - server (RMI, JNDI, incident logic)</name>
+    <name>Nabdh Campus - server (RMI, JNDI, JMS broker, incident logic)</name>
 
     <dependencies>
         <dependency>
             <groupId>com.nabdh</groupId>
             <artifactId>common</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <!-- JMS client API: ActiveMQConnectionFactory, javax.jms (Producer / Consumer) -->
+        <dependency>
+            <groupId>org.apache.activemq</groupId>
+            <artifactId>activemq-client</artifactId>
+            <version>${activemq.version}</version>
+        </dependency>
+        <!-- Broker: BrokerService, needed for the embedded broker -->
+        <dependency>
+            <groupId>org.apache.activemq</groupId>
+            <artifactId>activemq-broker</artifactId>
+            <version>${activemq.version}</version>
+        </dependency>
+        <!-- Logging (avoids the SLF4J warning at startup) -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <version>${slf4j.version}</version>
         </dependency>
     </dependencies>
 
