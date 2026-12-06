@@ -47,8 +47,8 @@ flowchart LR
 | **RMI** | Service distant `IIncidentService` : signaler, lister, prendre en charge, résoudre, analyser l'impact. **Callbacks** `IClientCallback` pour pousser les événements aux clients. | `common`, `server` ✅ |
 | **JNDI** | Enregistrement (`rebind`) et recherche (`lookup`) du service via `InitialContext` + `jndi.properties`, à la place de `Naming`. | `server` ✅ |
 | **JMS** | Broker ActiveMQ **embarqué**. Le serveur publie chaque événement sur un **Topic** ; les clients s'abonnent avec un abonnement **durable** et un **sélecteur** (ex. `building = 'B' AND severityLevel >= 2`). ConnectionFactory et Topic obtenus par **JNDI** (`jndi-jms.properties`). | `server`, `client-core` ✅ |
-| **TCP** | Salle opérateur multi-threads (un thread par technicien). | à venir |
-| **UDP** | Heartbeats des équipements : 3 battements manqués = incident automatique. | à venir |
+| **TCP** | Salle opérateur multi-threads : un thread par technicien, numéro d'ordre de connexion, protocole texte (`LIST`, `SHOW`, `ASSIGN`, `RESOLVE`, `WHO`, `DEVICES`, `BROADCAST`), événements poussés en direct. Un client reçoit et envoie en même temps (thread de lecture dédié). | `server`, `client-core` ✅ |
+| **UDP** | Les équipements envoient un datagramme `HB\|id\|salle\|CATEGORIE\|période` à chaque période. Après **3 battements manqués**, le serveur ouvre un incident tout seul (`capteur-<id>`), une seule fois par panne ; l'équipement repasse UP dès qu'il re-émet. Les datagrammes sont validés (taille, format, salle connue, nombre d'équipements borné). | `server`, `client-core` ✅ |
 
 ### Choix de conception
 
@@ -61,6 +61,14 @@ flowchart LR
   **propriétés** du message, ce qui permet au broker de filtrer avec un sélecteur avant l'envoi.
 - **JNDI à deux niveaux** : `jndi.properties` (fabrique RMI) pour le service d'incidents, `jndi-jms.properties` (fabrique ActiveMQ)
   pour la ConnectionFactory et le Topic.
+- **Salle opérateur TCP** : les réponses (thread de session) et les événements poussés (thread du bus) écrivent sur la même
+  socket ; chaque réponse est écrite **en un seul bloc sous verrou**, donc une liste n'est jamais coupée par un événement.
+  Le nom d'opérateur est réservé de façon atomique (`synchronized`), les lignes sont limitées à 1024 caractères,
+  les connexions inactives sont fermées après 5 min, et la salle est limitée à 50 opérateurs. La fabrique de `ServerSocket` est
+  injectable, ce qui permettra de passer en SSL sans toucher au protocole.
+- **UDP** : la décision « équipement muet » est prise sous le verrou de l'équipement, mais l'ouverture de l'incident se fait
+  **hors verrou**. Un signalement de capteur est fusionné avec les signalements d'étudiants de la même salle et catégorie :
+  panne confirmée par un capteur et par des étudiants = incident plus grave.
 - **DTO immuables** : `Incident`, `Room`, etc. sont des objets immuables et `Serializable`, envoyés par copie via RMI.
 - **Erreurs métier** : `NabdhException` avec un code (`ROOM_NOT_FOUND`, `DUPLICATE_REPORT`, `INVALID_STATE`…).
 - **Horloge injectable** (`CampusClock`) : `-Dnabdh.demoTime="MONDAY 09:30"` permet de démontrer l'emploi du temps un dimanche soir.
@@ -71,7 +79,7 @@ flowchart LR
 nabdh-campus/
 ├── common/       modèles (Incident, Room…), interfaces RMI, NabdhException, constantes et config JNDI du JMS
 ├── server/       catalogue, logique d'incidents, service RMI, JNDI, broker JMS embarqué + publisher, démos
-├── client-core/  abonné JMS durable avec sélecteurs (sans interface graphique)
+├── client-core/  abonné JMS durable, client TCP opérateur + console, simulateur d'équipements UDP (sans interface graphique)
 └── README.md
 ```
 
@@ -94,6 +102,12 @@ cd ../client-core
 mvn exec:java -Dexec.args="studentB B"            # bâtiment B uniquement
 mvn exec:java -Dexec.args="chief ALL HIGH"        # tous les bâtiments, sévérité Élevée ou plus
 mvn exec:java -Dexec.args="everyone"              # tout
+
+# Salle opérateur TCP (depuis client-core, un terminal par opérateur ; tapez HELP)
+mvn exec:java -Dexec.mainClass=com.nabdh.client.operator.OperatorConsole -Dexec.args="localhost 5000 alice"
+
+# Équipements UDP : 5 appareils, NET-B2 tombe en panne après 5 s et revient 20 s plus tard
+mvn exec:java -Dexec.mainClass=com.nabdh.client.udp.FleetSimulator -Dexec.args="localhost 9876 1000 NET-B2 5 20"
 
 # Vague de 30 étudiants (depuis le dossier server), puis regarder les alertes arriver
 cd ../server
@@ -122,6 +136,11 @@ Si les accents s'affichent mal dans la console : `-Dfile.encoding=UTF-8 -Dstdout
   `chief` (`severityLevel >= 2`) **uniquement** les incidents Élevée/Critique (rien tant qu'aucun incident n'atteint ce niveau).
 - Abonnement durable : `studentB` arrêté pendant 30 signalements, puis relancé avec le même identifiant : **12 alertes** livrées,
   toutes du bâtiment B, aucune fuite des autres bâtiments.
+- UDP : `NET-B2` muet pendant 12 s → **1 seul incident** ouvert ~3 s après l'arrêt (`capteur-NET-B2`), état DOWN visible via `DEVICES`,
+  puis UP au retour des battements. Datagrammes invalides (vide, binaire, 2 000 octets, salle inconnue, période hors bornes…) ignorés ;
+  inondation de 300 faux équipements plafonnée à 200 sans planter le serveur.
+- TCP : 40 opérateurs simultanés → 160 réponses `OK` sur 160 attendues, 0 erreur. Commandes avant `HELLO`, nom déjà pris,
+  identifiant invalide, ligne de 2 000 caractères : tous refusés proprement (`ERR CODE message`).
 - `ConsoleDemoClient` : lookup JNDI, 5 signalements fusionnés, doublon refusé, 2 cours impactés avec salles de remplacement,
   prise en charge puis résolution, tous les callbacks reçus dans l'ordre.
 
@@ -134,6 +153,6 @@ _À compléter : démarrage du serveur, ConsoleDemoClient, ConcurrencyDemo._
 - [x] Module `common` : modèles et interfaces distantes
 - [x] Module `server` : RMI + JNDI + logique d'incidents + concurrence
 - [x] JMS : broker embarqué, Topic, abonnés durables, sélecteurs
-- [ ] Salle opérateur TCP, puis heartbeats UDP
+- [x] Salle opérateur TCP et heartbeats UDP
 - [ ] Interface graphique Swing
 - [ ] SSL, Docker
