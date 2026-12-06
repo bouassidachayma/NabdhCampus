@@ -2,6 +2,7 @@ package com.nabdh.server.rmi;
 
 import com.nabdh.common.NabdhException;
 import com.nabdh.common.model.Category;
+import com.nabdh.common.model.DeviceStatus;
 import com.nabdh.common.model.ImpactAssessment;
 import com.nabdh.common.model.Incident;
 import com.nabdh.common.model.Room;
@@ -14,6 +15,7 @@ import java.rmi.server.RemoteServer;
 import java.rmi.server.ServerNotActiveException;
 import java.rmi.server.UnicastRemoteObject;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /** RMI skeleton of the incident service: thin layer over {@link IncidentManager}. */
@@ -23,12 +25,14 @@ public final class IncidentServiceImpl extends UnicastRemoteObject implements II
 
     private final transient IncidentManager manager;
     private final transient CallbackRegistry callbacks;
+    private final transient Supplier<List<DeviceStatus>> devices;
 
-    public IncidentServiceImpl(IncidentManager manager, CallbackRegistry callbacks, int objectPort)
-            throws RemoteException {
+    public IncidentServiceImpl(IncidentManager manager, CallbackRegistry callbacks,
+                               Supplier<List<DeviceStatus>> devices, int objectPort) throws RemoteException {
         super(objectPort);
         this.manager = manager;
         this.callbacks = callbacks;
+        this.devices = devices;
     }
 
     @Override
@@ -68,6 +72,11 @@ public final class IncidentServiceImpl extends UnicastRemoteObject implements II
     @Override
     public List<Room> listRooms() throws RemoteException {
         return manager.rooms();
+    }
+
+    @Override
+    public List<DeviceStatus> listDevices() throws RemoteException {
+        return devices.get();
     }
 
     @Override

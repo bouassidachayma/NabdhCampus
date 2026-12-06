@@ -2,6 +2,7 @@ package com.nabdh.common.rmi;
 
 import com.nabdh.common.NabdhException;
 import com.nabdh.common.model.Category;
+import com.nabdh.common.model.DeviceStatus;
 import com.nabdh.common.model.ImpactAssessment;
 import com.nabdh.common.model.Incident;
 import com.nabdh.common.model.Room;
@@ -34,6 +35,9 @@ public interface IIncidentService extends Remote {
     ImpactAssessment assess(long incidentId) throws RemoteException, NabdhException;
 
     List<Room> listRooms() throws RemoteException;
+
+    /** Devices known through UDP heartbeats, with their current state. */
+    List<DeviceStatus> listDevices() throws RemoteException;
 
     /** Subscribes to live incident events. */
     void registerCallback(IClientCallback callback) throws RemoteException;
