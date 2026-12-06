@@ -13,11 +13,14 @@
     <modules>
         <module>common</module>
         <module>server</module>
+        <module>client-core</module>
     </modules>
 
     <properties>
         <maven.compiler.source>1.8</maven.compiler.source>
         <maven.compiler.target>1.8</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <activemq.version>5.19.1</activemq.version>
+        <slf4j.version>2.0.9</slf4j.version>
     </properties>
 </project>
