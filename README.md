@@ -90,7 +90,7 @@ Prérequis : JDK 8 ou plus, Maven 3.6+.
 ```bash
 mvn clean install                      # compile common + server
 
-# Terminal 1 : le serveur (heure de démo : lundi 09h30)
+# Terminal 1 : le serveur
 cd server
 mvn exec:java -Dnabdh.demoTime="MONDAY 09:30"
 
@@ -145,8 +145,6 @@ Si les accents s'affichent mal dans la console : `-Dfile.encoding=UTF-8 -Dstdout
   prise en charge puis résolution, tous les callbacks reçus dans l'ordre.
 
 ## Captures d'écran
-
-_À compléter : démarrage du serveur, ConsoleDemoClient, ConcurrencyDemo._
 
 ## État d'avancement
 
