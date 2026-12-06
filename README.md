@@ -46,7 +46,7 @@ flowchart LR
 |---|---|---|
 | **RMI** | Service distant `IIncidentService` : signaler, lister, prendre en charge, résoudre, analyser l'impact. **Callbacks** `IClientCallback` pour pousser les événements aux clients. | `common`, `server` ✅ |
 | **JNDI** | Enregistrement (`rebind`) et recherche (`lookup`) du service via `InitialContext` + `jndi.properties`, à la place de `Naming`. | `server` ✅ |
-| **JMS** | Alertes en direct sur un Topic (abonnés durables, sélecteurs par bâtiment). | à venir |
+| **JMS** | Broker ActiveMQ **embarqué**. Le serveur publie chaque événement sur un **Topic** ; les clients s'abonnent avec un abonnement **durable** et un **sélecteur** (ex. `building = 'B' AND severityLevel >= 2`). ConnectionFactory et Topic obtenus par **JNDI** (`jndi-jms.properties`). | `server`, `client-core` ✅ |
 | **TCP** | Salle opérateur multi-threads (un thread par technicien). | à venir |
 | **UDP** | Heartbeats des équipements : 3 battements manqués = incident automatique. | à venir |
 
@@ -55,6 +55,12 @@ flowchart LR
 - **Concurrence** : `IncidentManager` protège ses données avec un `ReentrantReadWriteLock` (lectures simultanées, une seule écriture).
   Les événements sont publiés **après** la libération du verrou, par un thread dédié : un client lent ne bloque jamais les signalements.
 - **Callbacks RMI** : un thread par client dans `CallbackRegistry`, donc un client mort ne retarde pas les autres (il est retiré automatiquement).
+- **JMS** : le publisher s'abonne au même bus d'événements que les callbacks RMI (pattern observateur), donc la logique métier
+  ne connaît pas JMS. Messages persistants avec durée de vie d'1 h : un abonné durable hors ligne reçoit ce qu'il a manqué,
+  mais les alertes périmées expirent. Les champs filtrables (`building`, `roomId`, `category`, `severityLevel`…) sont des
+  **propriétés** du message, ce qui permet au broker de filtrer avec un sélecteur avant l'envoi.
+- **JNDI à deux niveaux** : `jndi.properties` (fabrique RMI) pour le service d'incidents, `jndi-jms.properties` (fabrique ActiveMQ)
+  pour la ConnectionFactory et le Topic.
 - **DTO immuables** : `Incident`, `Room`, etc. sont des objets immuables et `Serializable`, envoyés par copie via RMI.
 - **Erreurs métier** : `NabdhException` avec un code (`ROOM_NOT_FOUND`, `DUPLICATE_REPORT`, `INVALID_STATE`…).
 - **Horloge injectable** (`CampusClock`) : `-Dnabdh.demoTime="MONDAY 09:30"` permet de démontrer l'emploi du temps un dimanche soir.
@@ -63,8 +69,9 @@ flowchart LR
 
 ```
 nabdh-campus/
-├── common/   modèles (Incident, Room…), interfaces RMI, NabdhException
-├── server/   catalogue, logique d'incidents, service RMI, démarrage JNDI, démos
+├── common/       modèles (Incident, Room…), interfaces RMI, NabdhException, constantes et config JNDI du JMS
+├── server/       catalogue, logique d'incidents, service RMI, JNDI, broker JMS embarqué + publisher, démos
+├── client-core/  abonné JMS durable avec sélecteurs (sans interface graphique)
 └── README.md
 ```
 
@@ -82,6 +89,23 @@ mvn exec:java -Dnabdh.demoTime="MONDAY 09:30"
 # Terminal 2 : client console de test (JNDI + RMI + callbacks)
 mvn exec:java -Dexec.mainClass=com.nabdh.server.demo.ConsoleDemoClient
 
+# Alertes JMS en direct (un terminal par abonné, depuis le dossier client-core)
+cd ../client-core
+mvn exec:java -Dexec.args="studentB B"            # bâtiment B uniquement
+mvn exec:java -Dexec.args="chief ALL HIGH"        # tous les bâtiments, sévérité Élevée ou plus
+mvn exec:java -Dexec.args="everyone"              # tout
+
+# Vague de 30 étudiants (depuis le dossier server), puis regarder les alertes arriver
+cd ../server
+mvn exec:java -Dexec.mainClass=com.nabdh.server.demo.SimulateStudents -Dexec.args="30"
+```
+
+Test de l'abonnement durable : arrêter `studentB` (Ctrl+C), relancer `SimulateStudents`, puis relancer `studentB` avec le même identifiant :
+les alertes manquées du bâtiment B sont livrées. `--forget` en dernier argument supprime l'abonnement à l'arrêt.
+
+```bash
+# Preuve de sécurité en accès concurrent
+
 # Preuve de sécurité en accès concurrent : 200 étudiants signalent au même instant
 mvn exec:java -Dexec.mainClass=com.nabdh.server.demo.ConcurrencyDemo -Dexec.args="200"
 ```
@@ -94,6 +118,10 @@ Si les accents s'affichent mal dans la console : `-Dfile.encoding=UTF-8 -Dstdout
 ## Résultats de test
 
 - `ConcurrencyDemo 200` : **1 seul incident, 200 signalements fusionnés**, 1 événement CREATED, aucune perte de mise à jour.
+- JMS, 3 abonnés en direct puis 50 signalements : `everyone` reçoit **tout**, `studentB` (`building = 'B'`) **uniquement** le bâtiment B,
+  `chief` (`severityLevel >= 2`) **uniquement** les incidents Élevée/Critique (rien tant qu'aucun incident n'atteint ce niveau).
+- Abonnement durable : `studentB` arrêté pendant 30 signalements, puis relancé avec le même identifiant : **12 alertes** livrées,
+  toutes du bâtiment B, aucune fuite des autres bâtiments.
 - `ConsoleDemoClient` : lookup JNDI, 5 signalements fusionnés, doublon refusé, 2 cours impactés avec salles de remplacement,
   prise en charge puis résolution, tous les callbacks reçus dans l'ordre.
 
@@ -105,7 +133,7 @@ _À compléter : démarrage du serveur, ConsoleDemoClient, ConcurrencyDemo._
 
 - [x] Module `common` : modèles et interfaces distantes
 - [x] Module `server` : RMI + JNDI + logique d'incidents + concurrence
-- [ ] JMS (Topic, abonnés durables, sélecteurs)
+- [x] JMS : broker embarqué, Topic, abonnés durables, sélecteurs
 - [ ] Salle opérateur TCP, puis heartbeats UDP
 - [ ] Interface graphique Swing
 - [ ] SSL, Docker
