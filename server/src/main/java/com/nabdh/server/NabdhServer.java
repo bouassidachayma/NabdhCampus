@@ -11,6 +11,7 @@ import com.nabdh.server.incident.IncidentManager;
 import com.nabdh.server.jms.EmbeddedBroker;
 import com.nabdh.server.jms.JmsEventPublisher;
 import com.nabdh.server.operator.OperatorServer;
+import com.nabdh.server.operator.TlsSupport;
 import com.nabdh.server.rmi.CallbackRegistry;
 import com.nabdh.server.rmi.IncidentServiceImpl;
 
@@ -34,7 +35,7 @@ import java.util.logging.Logger;
  * 3. the RMI registry, with the remote service bound through JNDI (jndi.properties).
  *
  * Options: -Dnabdh.registryPort=1099  -Dnabdh.objectPort=0  -Dnabdh.jmsPort=61616  -Dnabdh.jms=false
- *          -Dnabdh.operatorPort=5000  -Dnabdh.udpPort=9876  -Dnabdh.demoTime="MONDAY 09:30"
+ *          -Dnabdh.operatorPort=5000  -Dnabdh.tls=true  -Dnabdh.udpPort=9876  -Dnabdh.demoTime="MONDAY 09:30"
  *          -Djava.rmi.server.hostname=<server IP>  (needed when clients are on other machines)
  */
 public final class NabdhServer {
@@ -51,6 +52,7 @@ public final class NabdhServer {
         int operatorPort = Integer.getInteger("nabdh.operatorPort", 5000);
         int udpPort = Integer.getInteger("nabdh.udpPort", 9876);
         boolean jmsEnabled = Boolean.parseBoolean(System.getProperty("nabdh.jms", "true"));
+        boolean tlsEnabled = Boolean.parseBoolean(System.getProperty("nabdh.tls", "true"));
 
         Clock clock = CampusClock.create();
         CampusCatalog catalog = CampusCatalog.demo();
@@ -91,8 +93,12 @@ public final class NabdhServer {
         }
 
         // --- TCP operator room
-        OperatorServer operators = new OperatorServer(operatorPort, manager, devices, ServerSocketFactory.getDefault());
+        OperatorServer operators = null;
         try {
+            // TLS by default. If TLS is requested but cannot be set up, the room stays closed
+            // instead of silently falling back to clear text.
+            ServerSocketFactory factory = tlsEnabled ? TlsSupport.serverSocketFactory() : ServerSocketFactory.getDefault();
+            operators = new OperatorServer(operatorPort, manager, devices, factory);
             operators.start();
             bus.subscribe(operators);
         } catch (Exception e) {

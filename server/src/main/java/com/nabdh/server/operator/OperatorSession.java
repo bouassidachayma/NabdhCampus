@@ -52,6 +52,7 @@ final class OperatorSession implements Runnable {
     private static final int MAX_LINE = 1024;
     private static final int MAX_CHAT = 300;
     private static final int IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+    private static final int HANDSHAKE_TIMEOUT_MS = 30 * 1000;   // time allowed to complete TLS and send HELLO
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N} ._-]{1,40}");
 
     /** Raised when a client sends a line longer than MAX_LINE. */
@@ -93,7 +94,7 @@ final class OperatorSession implements Runnable {
     @Override
     public void run() {
         try {
-            socket.setSoTimeout(IDLE_TIMEOUT_MS);
+            socket.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
             in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
             out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
             send("READY Salle opérateur Nabdh - connexion n°" + number + ". Identifiez-vous : HELLO <nom>");
@@ -193,6 +194,7 @@ final class OperatorSession implements Runnable {
         } else if (!server.identify(this, arg)) {
             send("ERR NAME_TAKEN Ce nom est déjà utilisé par un autre opérateur");
         } else {
+            socket.setSoTimeout(IDLE_TIMEOUT_MS);
             send("OK Bienvenue " + name + ", vous êtes l'opérateur n°" + number
                     + " (" + server.identifiedOperators().size() + " connecté(s))");
         }

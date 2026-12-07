@@ -6,11 +6,14 @@ import com.nabdh.server.incident.IncidentManager;
 import com.nabdh.server.incident.Threads;
 
 import javax.net.ServerSocketFactory;
+import javax.net.ssl.SSLServerSocket;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,6 +57,9 @@ public final class OperatorServer implements IncidentListener, AutoCloseable {
     public void start() throws IOException {
         serverSocket = socketFactory.createServerSocket();
         serverSocket.setReuseAddress(true);
+        if (serverSocket instanceof SSLServerSocket) {
+            restrictToModernTls((SSLServerSocket) serverSocket);
+        }
         serverSocket.bind(new InetSocketAddress(port));
         running = true;
         Thread acceptor = new Thread(new Runnable() {
@@ -64,7 +70,19 @@ public final class OperatorServer implements IncidentListener, AutoCloseable {
         }, "nabdh-operator-acceptor");
         acceptor.setDaemon(true);
         acceptor.start();
-        LOG.info("Operator room (TCP) listening on port " + port);
+        LOG.info("Operator room (TCP" + (serverSocket instanceof SSLServerSocket ? " + TLS" : ", NOT encrypted")
+                + ") listening on port " + port);
+    }
+
+    /** Only TLS 1.2 and 1.3: older SSL/TLS versions are obsolete and insecure. */
+    private static void restrictToModernTls(SSLServerSocket socket) {
+        List<String> enabled = new ArrayList<>();
+        for (String p : socket.getSupportedProtocols()) {
+            if ("TLSv1.3".equals(p) || "TLSv1.2".equals(p)) {
+                enabled.add(p);
+            }
+        }
+        socket.setEnabledProtocols(enabled.toArray(new String[0]));
     }
 
     private void acceptLoop() {
@@ -96,6 +114,11 @@ public final class OperatorServer implements IncidentListener, AutoCloseable {
         }
     }
 
+    /** Port actually used (useful when the server was started on port 0). */
+    public int getPort() {
+        return serverSocket.getLocalPort();
+    }
+
     IncidentManager manager() { return manager; }
     List<com.nabdh.common.model.DeviceStatus> devices() { return devices.get(); }
     void remove(OperatorSession s) { sessions.remove(s); }
@@ -119,6 +142,12 @@ public final class OperatorServer implements IncidentListener, AutoCloseable {
                 list.add(s);
             }
         }
+        Collections.sort(list, new Comparator<OperatorSession>() {   // connection order, not hash order
+            @Override
+            public int compare(OperatorSession a, OperatorSession b) {
+                return Integer.compare(a.getNumber(), b.getNumber());
+            }
+        });
         return list;
     }
 
