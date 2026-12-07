@@ -10,7 +10,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.Locale;
 
 /**
- * Time source of the server. With {@code -Dnabdh.demoTime="MONDAY 09:30"} the clock keeps ticking
+ * Time source of the server. With {@code -Dnabdh.demoTime=MONDAY_09:30} (or "MONDAY 09:30") the clock keeps ticking
  * but starts at that moment, so the timetable-based features can be demonstrated on any day.
  */
 public final class CampusClock {
@@ -24,7 +24,7 @@ public final class CampusClock {
             return system;
         }
         try {
-            String[] parts = demo.trim().split("\\s+");
+            String[] parts = demo.trim().replace('_', ' ').split("\\s+");
             DayOfWeek day = DayOfWeek.valueOf(parts[0].toUpperCase(Locale.ROOT));
             LocalTime time = LocalTime.parse(parts[1]);
             LocalDateTime now = LocalDateTime.now(system);

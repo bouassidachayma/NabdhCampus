@@ -186,7 +186,8 @@ public final class HeartbeatMonitor implements AutoCloseable {
         }
     }
 
-    private void checkDevices() {
+    /** Package-visible for tests. */
+    void checkDevices() {
         long now = clock.millis();
         for (Device d : devices.values()) {
             if (d.shouldAlarm(now)) {   // decision under the device lock...
