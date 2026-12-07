@@ -118,7 +118,7 @@ scripts/start-gui.sh localhost chayma      # Windows : scripts\start-gui.bat loc
 
 1. **Tableau de bord** : cliquer **Simuler 20 étudiants**. Les cartes de salles passent du vert à l'orange en pulsant,
    les signalements se regroupent en 5 incidents, la sévérité monte. Cliquer une salle : cours impactés et salles de remplacement.
-2. **Alertes en direct (JMS)** : choisir *bâtiment B* et *Moyenne et plus*, **Appliquer le filtre** : seules les alertes correspondantes arrivent.
+2. **Alertes en direct (JMS)** : choisir *bâtiment B* et *Moyenne et plus*, **Appliquer le filtre** : la liste est aussitôt refiltrée et seules les nouvelles alertes correspondantes arrivent (le courtier applique le sélecteur).
    Fermer la fenêtre, générer des incidents depuis une autre fenêtre, rouvrir avec le même nom : les alertes manquées sont livrées (abonnement durable).
 3. **Équipements (UDP)** : **Démarrer le parc simulé**, sélectionner un équipement, **Simuler une panne** : après 3 s il passe HORS LIGNE
    et le serveur ouvre un incident tout seul (visible sur le tableau de bord).
