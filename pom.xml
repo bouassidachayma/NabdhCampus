@@ -14,6 +14,7 @@
         <module>common</module>
         <module>server</module>
         <module>client-core</module>
+        <module>client-gui</module>
     </modules>
 
     <properties>
@@ -22,5 +23,26 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <activemq.version>5.19.1</activemq.version>
         <slf4j.version>2.0.9</slf4j.version>
+        <junit.version>5.10.1</junit.version>
     </properties>
+
+    <!-- JUnit 5 for every module -->
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+        </plugins>
+    </build>
 </project>
