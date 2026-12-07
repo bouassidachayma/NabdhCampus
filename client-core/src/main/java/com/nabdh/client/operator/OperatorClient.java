@@ -1,6 +1,8 @@
 package com.nabdh.client.operator;
 
 import javax.net.SocketFactory;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.SSLSocket;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -14,6 +16,7 @@ import java.nio.charset.StandardCharsets;
  * TCP client of the operators' room. A background thread reads everything the server sends
  * (replies AND live pushes) and hands each line to the listener, while the caller can keep
  * sending commands: reception and emission are independent.
+ * By default the connection is protected with TLS (see {@link TlsSupport}).
  */
 public final class OperatorClient implements AutoCloseable {
 
@@ -33,7 +36,7 @@ public final class OperatorClient implements AutoCloseable {
     private Thread reader;
 
     public OperatorClient(String host, int port, Listener listener) {
-        this(host, port, SocketFactory.getDefault(), listener);
+        this(host, port, TlsSupport.defaultFactory(), listener);
     }
 
     public OperatorClient(String host, int port, SocketFactory socketFactory, Listener listener) {
@@ -74,6 +77,15 @@ public final class OperatorClient implements AutoCloseable {
         out.write(line);
         out.write("\r\n");
         out.flush();
+    }
+
+    /** Human readable description of the channel protection, e.g. "TLSv1.3 / TLS_AES_256_GCM_SHA384". */
+    public synchronized String describeSecurity() {
+        if (socket instanceof SSLSocket) {
+            SSLSession session = ((SSLSocket) socket).getSession();
+            return session.getProtocol() + " / " + session.getCipherSuite();
+        }
+        return "non chiffré";
     }
 
     /** Waits until the server closes the connection (after QUIT). */

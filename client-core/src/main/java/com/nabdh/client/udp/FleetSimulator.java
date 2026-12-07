@@ -16,6 +16,17 @@ public final class FleetSimulator {
 
     private FleetSimulator() { }
 
+    /** The 5 devices of the demo campus (not started yet). */
+    public static List<HeartbeatSender> defaultFleet(String host, int port, long interval) {
+        List<HeartbeatSender> fleet = new ArrayList<>();
+        fleet.add(new HeartbeatSender(host, port, "PRJ-A101", "A-101", Category.PROJECTOR, interval));
+        fleet.add(new HeartbeatSender(host, port, "AC-A201", "A-201", Category.AIR_CONDITIONING, interval));
+        fleet.add(new HeartbeatSender(host, port, "NET-B1", "B-LAB1", Category.NETWORK, interval));
+        fleet.add(new HeartbeatSender(host, port, "NET-B2", "B-LAB2", Category.NETWORK, interval));
+        fleet.add(new HeartbeatSender(host, port, "PC-C1", "C-LAB1", Category.COMPUTER, interval));
+        return fleet;
+    }
+
     public static void main(String[] args) throws Exception {
         String host = args.length > 0 ? args[0] : "localhost";
         int port = args.length > 1 ? Integer.parseInt(args[1]) : 9876;
@@ -24,12 +35,7 @@ public final class FleetSimulator {
         long failAfter = args.length > 4 ? Long.parseLong(args[4]) : 0;
         long recoverAfter = args.length > 5 ? Long.parseLong(args[5]) : 0;
 
-        List<HeartbeatSender> fleet = new ArrayList<>();
-        fleet.add(new HeartbeatSender(host, port, "PRJ-A101", "A-101", Category.PROJECTOR, interval));
-        fleet.add(new HeartbeatSender(host, port, "AC-A201", "A-201", Category.AIR_CONDITIONING, interval));
-        fleet.add(new HeartbeatSender(host, port, "NET-B1", "B-LAB1", Category.NETWORK, interval));
-        fleet.add(new HeartbeatSender(host, port, "NET-B2", "B-LAB2", Category.NETWORK, interval));
-        fleet.add(new HeartbeatSender(host, port, "PC-C1", "C-LAB1", Category.COMPUTER, interval));
+        List<HeartbeatSender> fleet = defaultFleet(host, port, interval);
         for (HeartbeatSender d : fleet) {
             d.start();
         }
