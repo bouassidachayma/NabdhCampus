@@ -1,0 +1,21 @@
+# One command to start the whole server side: RMI + JNDI, JMS broker, TCP/TLS operator room, UDP monitor.
+#   docker compose up --build
+# Then start the GUI on your machine:  mvn -pl client-gui exec:java -Dexec.args="localhost"
+# Other machine as server?  NABDH_HOST=<server IP> docker compose up --build
+services:
+  nabdh-server:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: nabdh-campus-server:1.0.0
+    container_name: nabdh-server
+    environment:
+      NABDH_HOST: ${NABDH_HOST:-localhost}
+      NABDH_DEMO_TIME: ${NABDH_DEMO_TIME:-MONDAY_09:30}
+    ports:
+      - "1099:1099"        # RMI registry (JNDI provider)
+      - "1100:1100"        # RMI remote objects (fixed port, easy to publish)
+      - "61616:61616"      # JMS broker (ActiveMQ)
+      - "5000:5000"        # operators' room, TLS
+      - "9876:9876/udp"    # device heartbeats
+    restart: unless-stopped
