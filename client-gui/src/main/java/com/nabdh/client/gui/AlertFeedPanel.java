@@ -37,6 +37,10 @@ final class AlertFeedPanel extends JPanel {
     private final JComboBox<String> severity = new JComboBox<>(new String[]{"Toutes sévérités", "Moyenne et plus", "Élevée et plus", "Critique"});
     private final JLabel state = new JLabel("Non abonné");
     private final JLabel selectorLabel = new JLabel(" ");
+    /** Everything received so far, newest first. The list on screen shows the part matching the current filter. */
+    private final java.util.List<Alert> history = new java.util.ArrayList<>();
+    private String activeBuilding;   // null = all buildings
+    private Severity activeMin;      // null = all severities
     private JmsAlertSubscriber subscriber;
     private boolean subscribed;
     private int received;
@@ -59,10 +63,19 @@ final class AlertFeedPanel extends JPanel {
                 restart();
             }
         });
+        JButton clear = new JButton("Effacer la liste");
+        clear.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                history.clear();
+                alerts.clear();
+            }
+        });
         bar.add(f);
         bar.add(building);
         bar.add(severity);
         bar.add(apply);
+        bar.add(clear);
         bar.add(state);
 
         selectorLabel.setForeground(Theme.MUTED);
@@ -101,6 +114,21 @@ final class AlertFeedPanel extends JPanel {
         }
     }
 
+    private boolean matches(Alert a) {
+        return (activeBuilding == null || activeBuilding.equals(a.getBuilding()))
+                && (activeMin == null || a.getSeverity().ordinal() >= activeMin.ordinal());
+    }
+
+    /** Rebuilds the visible list from the history, keeping only alerts that match the current filter. */
+    private void refilter() {
+        alerts.clear();
+        for (Alert a : history) {
+            if (matches(a)) {
+                alerts.addElement(a);
+            }
+        }
+    }
+
     boolean isSubscribed() { return subscribed; }
     int receivedCount() { return received; }
 
@@ -116,6 +144,9 @@ final class AlertFeedPanel extends JPanel {
             default: break;
         }
         final String selector = AlertFilter.selector(b, min);
+        activeBuilding = b;
+        activeMin = min;
+        refilter();   // the alerts already on screen must obey the new filter too
         state.setText("Connexion...");
         state.setForeground(Theme.MUTED);
         final JmsAlertSubscriber old = subscriber;
@@ -131,9 +162,15 @@ final class AlertFeedPanel extends JPanel {
                         SwingUtilities.invokeLater(new Runnable() {
                             @Override
                             public void run() {
-                                alerts.add(0, alert);
-                                if (alerts.size() > MAX_ALERTS) {
-                                    alerts.remove(alerts.size() - 1);
+                                history.add(0, alert);
+                                if (history.size() > MAX_ALERTS) {
+                                    history.remove(history.size() - 1);
+                                }
+                                if (matches(alert)) {
+                                    alerts.add(0, alert);
+                                    if (alerts.size() > MAX_ALERTS) {
+                                        alerts.remove(alerts.size() - 1);
+                                    }
                                 }
                                 received++;
                                 onStateChange.run();
