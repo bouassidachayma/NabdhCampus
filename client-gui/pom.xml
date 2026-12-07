@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.nabdh</groupId>
+        <artifactId>nabdh-campus</artifactId>
+        <version>1.0.0</version>
+    </parent>
+    <artifactId>client-gui</artifactId>
+    <name>Nabdh Campus - graphical client (Swing)</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.nabdh</groupId>
+            <artifactId>client-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- Modern dark look and feel (the GUI falls back to Nimbus if it is missing) -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+            <version>3.4.1</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.1.0</version>
+                <configuration>
+                    <mainClass>com.nabdh.client.gui.NabdhApp</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
